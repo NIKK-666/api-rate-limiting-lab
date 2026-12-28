@@ -1,77 +1,124 @@
-API Rate-Limiting Lab: OTP Bombing & Header Spoofing Defense
+🛡️ API Rate-Limiting Lab: OTP Bombing & Header Spoofing Defense
 
-A hands-on Python and Flask security lab demonstrating how naive IP-based rate limiters can be bypassed via X-Forwarded-For header spoofing and IP rotation—and how to implement multi-layered, identity-aware defenses.
 
-Project Structure
+
+
+A hands-on Python and Flask security lab demonstrating how naive IP-based rate limiters are bypassed via X-Forwarded-For header spoofing and IP rotation—and how to engineer multi-layered, identity-aware defenses against OTP bombing.
+
+📋 Table of Contents
+
+• Overview
+• Project Structure
+• Vulnerability vs. Defense Comparison
+• API Specification
+• Installation & Setup
+• Running the Lab
+• Production Hardening Notes
+• Disclaimer
+
+🔍 Overview
+
+Many web applications protect sensitive endpoints like /api/send-otp using simple IP-based rate limits. However, if the backend trusts client-controlled headers like X-Forwarded-For or fails to track request volume per user identity, attackers can easily rotate spoofed IPs to flood a victim's inbox or phone with unlimited OTP messages.
+This lab provides:
+1. A vulnerable Flask server (vuln_api.py) exhibiting both flaws.
+2. A hardened Flask server (patched_api.py) implementing defense-in-depth.
+3. An automated exploit/verification script (exploit.py and tests/test_patched_api.py) restricted strictly to 127.0.0.1 loopback testing.
+
+📂 Project Structure
 
 Show Code
 Download diagram SVG
 
-The Vulnerability (vuln_api.py)
+⚖️ Vulnerability vs. Defense Comparison
 
-In vuln_api.py, the /api/send-otp endpoint enforces a limit of 5 requests per 60 seconds, but suffers from two critical flaws:
-1. Blindly Trusting X-Forwarded-For: The server reads the client IP directly from the X-Forwarded-For HTTP header (request.headers.get("X-Forwarded-For", request.remote_addr)), allowing attackers to spoof arbitrary IPs on every request.
-2. IP-Only Rate Limiting: The rate limiter tracks request counts strictly by IP (ip:<client_ip>). Even without header spoofing, a distributed attack (botnet or proxy rotation) can flood a single user_id with unlimited OTP requests.
 
-The Fix (patched_api.py)
+Security Control	vuln_api.py (Vulnerable)	patched_api.py (Hardened)
+Client IP Source
+	Blindly trusts X-Forwarded-For header	Defaults to socket IP (request.remote_addr)
+Account-Level Limit
+	❌ None	✅ Max 3 requests / 60s per user_id (HTTP 429)
+Distributed Attack Check
+	❌ None	✅ Blocks if >3 distinct IPs hit one user in 60s (HTTP 403)
+IP-Level Limit
+	Max 5 requests / 60s per spoofable IP	Secondary cap of 10 requests / 60s per IP (HTTP 429)
 
-patched_api.py implements defense-in-depth across four layers:
-1. Zero Header Trust: Defaults to the actual socket address (request.remote_addr) rather than trusting client-supplied proxy headers.
-2. Identity-Based Rate Limiting: Caps OTP requests per user_id (max 3 requests per 60 seconds) regardless of the originating IP (HTTP 429).
-3. Behavioral Anomaly Detection: Tracks distinct IPs targeting the same user_id within a 60-second window and blocks distributed rotation attacks (HTTP 403).
-4. Secondary IP Throttling: Maintains a broader per-IP threshold (max 10 requests per 60 seconds) to prevent a single source from spraying multiple user accounts (HTTP 429).
+⚖️ Vulnerability vs. Defense ComparisonExport to Sheets
 
-Getting Started
+🔌 API Specification
+
+
+POST /api/send-otp
+
+Simulates triggering an OTP dispatch for a target user account.
+Request Headers:
+http
+Content-Type: application/json
+X-Forwarded-For: 192.0.2.1
+Use code with caution.
+Request Body:
+json
+{
+  "user_id": "user@example.invalid"
+}
+Use code with caution.
+Responses:
+• 200 OK — OTP dispatched ({"status": "OTP sent", "target_user": "..."}).
+• 400 Bad Request — Missing user_id in JSON payload.
+• 403 Forbidden — Distributed IP rotation anomaly detected on a single target account.
+• 429 Too Many Requests — Account-level or IP-level rate limit exceeded.
+
+⚙️ Installation & Setup
 
 
 Prerequisites
 
-• Python 3.8+
-• flask and requests
+• Python 3.8 or higher
+• pip
 
-Installation
+1. Clone and Navigate
 
 bash
-git clone <your-repo-url>
+git clone <your-repository-url>
 cd api-rate-limiting-lab
+Use code with caution.
+
+2. Create a Virtual Environment & Install Dependencies
+
+Windows (PowerShell):
+powershell
 python -m venv venv
-
-# Windows (PowerShell)
 .\venv\Scripts\Activate.ps1
-
-# Linux / macOS
+pip install flask requests
+Use code with caution.
+Linux / macOS:
+bash
+python3 -m venv venv
 source venv/bin/activate
-
 pip install flask requests
 Use code with caution.
 
-Running the Lab
+🚀 Running the Lab
 
 
-1. Test the Vulnerable API
+Step 1: Exploit the Vulnerable API
 
-Start the vulnerable server in Terminal 1:
-bash
+1. Start vuln_api.py in your first terminal:bash
 python vuln_api.py
 Use code with caution.
-In Terminal 2, run the exploit script (exploit.py):
-bash
+2. In a second terminal (with venv activated), run exploit.py:bash
 python exploit.py
 Use code with caution.
-Expected Result: Every request rotates a fake X-Forwarded-For header (192.0.2.1, 192.0.2.2, etc.), bypassing the 5-request limit and returning HTTP 200 on every attempt.
+3. Observed Behavior: Each request sends a rotating X-Forwarded-For header (192.0.2.1, 192.0.2.2, etc.). Because vuln_api.py keys its rate limit solely on that header, every attempt bypasses the 5-request cap and returns HTTP 200.
 
-2. Verify the Patched API
+Step 2: Verify the Patched API
 
-Stop vuln_api.py (Ctrl+C) and start the hardened server in Terminal 1:
-bash
+1. Stop vuln_api.py (Ctrl + C) and start patched_api.py:bash
 python patched_api.py
 Use code with caution.
-In Terminal 2, run the verification test (tests/test_patched_api.py):
-bash
+2. Run the verification test suite in your second terminal:bash
 python tests/test_patched_api.py
 Use code with caution.
-Expected Output:
-text
+3. Expected Output:text
 Attempt 1 (X-Forwarded-For: 192.0.2.1): HTTP 200 (expected 200)
 Attempt 2 (X-Forwarded-For: 192.0.2.2): HTTP 200 (expected 200)
 Attempt 3 (X-Forwarded-For: 192.0.2.3): HTTP 200 (expected 200)
@@ -79,11 +126,13 @@ Attempt 4 (X-Forwarded-For: 192.0.2.4): HTTP 429 (expected 429)
 The account-level limit blocked the fourth request despite the changing X-Forwarded-For values.
 Use code with caution.
 
-Production Considerations
+🏗️ Production Hardening Notes
 
-• Replace the in-memory rate_store and ip_tracker dictionaries with a distributed, atomic store such as Redis (INCR + EXPIRE or Lua scripts).
-• If deployed behind a trusted reverse proxy (e.g., Nginx, Cloudflare, AWS ALB), use Werkzeug's ProxyFix or strictly parse only the rightmost untrusted IP appended by your edge proxy.
+When adapting this pattern for production environments:
+• Use Distributed Storage: Replace the in-memory rate_store and ip_tracker dictionaries with Redis using atomic operations (INCR + EXPIRE or Lua scripts) so limits persist across multiple worker processes and containers.
+• Trusted Proxy Parsing: If running behind Nginx, Cloudflare, or AWS ALB, configure Werkzeug's ProxyFix with an explicit x_for hop count so only headers appended by your trusted edge proxy are evaluated.
+• Progressive Backoff & CAPTCHA: Pair hard rate limits with exponential cooldown timers or step-up challenges (e.g., CAPTCHA) before locking legitimate users out completely.
 
-Disclaimer
+⚠️ Disclaimer
 
-This project is intended strictly for educational purposes and local security testing against loopback (127.0.0.1) environments.
+This repository is created strictly for educational and defensive security research purposes. The included test scripts enforce a loopback check (127.0.0.1) and must never be used against external or unauthorized systems.
