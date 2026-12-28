@@ -26,8 +26,14 @@ This lab provides:
 
 📂 Project Structure
 
-Show Code
-Download diagram SVG
+api-rate-limiting-lab/
+├── vuln_api.py                 # Vulnerable API (IP-only rate limit + header trust)
+├── patched_api.py              # Hardened API (Identity + behavioral + IP rate limiting)
+├── exploit.py                  # Simulates rotating X-Forwarded-For IP headers
+├── tests/
+│   └── test_patched_api.py     # Automated test verifying HTTP 429 block on 4th attempt
+└── README.md                   # Project documentation
+
 
 ⚖️ Vulnerability vs. Defense Comparison
 
